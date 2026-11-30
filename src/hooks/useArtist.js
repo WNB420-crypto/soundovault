@@ -20,7 +20,7 @@ export function useArtist() {
       const { data, error } = await supabase
         .from('artists')
         .select('*')
-        .eq('auth_id', user.id)
+        .eq('id', user.id)
         .single()
 
       if (!error && data) {
@@ -38,7 +38,7 @@ export function useArtist() {
       const { data } = await supabase
         .from('artists')
         .select('*')
-        .eq('auth_id', session.user.id)
+        .eq('id', session.user.id)
         .single()
       setArtist(data ?? null)
     })
