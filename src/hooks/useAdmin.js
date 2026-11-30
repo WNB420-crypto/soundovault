@@ -10,13 +10,17 @@ export function useAdmin() {
   const [loading, setLoading] = useState(true)
 
   useEffect(() => {
-    supabase.auth.getSession().then(({ data: { session } }) => {
-      setSession(session)
+    // Listen for auth state changes first — this fires when Supabase detects
+    // tokens in the URL hash (SSO from VNC Radio) before getSession() resolves.
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, s) => {
+      setSession(s)
       setLoading(false)
     })
 
-    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, s) => {
-      setSession(s)
+    // Also call getSession in case the session is already established
+    supabase.auth.getSession().then(({ data: { session } }) => {
+      setSession(session)
+      setLoading(false)
     })
 
     return () => subscription.unsubscribe()
