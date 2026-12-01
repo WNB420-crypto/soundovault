@@ -11,9 +11,13 @@ export function useArtist() {
   const [loading, setLoading] = useState(true)
 
   useEffect(() => {
+    // If hash tokens are present, getUser() will return null before Supabase
+    // processes the hash — skip the eager lookup and wait for onAuthStateChange.
+    const hasHashTokens = window.location.hash.includes('access_token=')
+
     supabase.auth.getUser().then(async ({ data: { user } }) => {
       if (!user) {
-        setLoading(false)
+        if (!hasHashTokens) setLoading(false)
         return
       }
 

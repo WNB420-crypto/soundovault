@@ -10,6 +10,11 @@ export function useAdmin() {
   const [loading, setLoading] = useState(true)
 
   useEffect(() => {
+    // If the URL hash contains auth tokens (SSO from VNC Radio via detectSessionInUrl),
+    // getSession() will return null before Supabase processes the hash. We must wait
+    // for onAuthStateChange to fire (SIGNED_IN) before we stop loading.
+    const hasHashTokens = window.location.hash.includes('access_token=')
+
     // Listen for auth state changes first — this fires when Supabase detects
     // tokens in the URL hash (SSO from VNC Radio) before getSession() resolves.
     const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, s) => {
@@ -17,10 +22,14 @@ export function useAdmin() {
       setLoading(false)
     })
 
-    // Also call getSession in case the session is already established
+    // Also call getSession in case the session is already established.
+    // But if we have hash tokens, don't resolve loading here — wait for
+    // onAuthStateChange to fire with the established session instead.
     supabase.auth.getSession().then(({ data: { session } }) => {
-      setSession(session)
-      setLoading(false)
+      if (!hasHashTokens) {
+        setSession(session)
+        setLoading(false)
+      }
     })
 
     return () => subscription.unsubscribe()
