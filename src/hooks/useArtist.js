@@ -11,42 +11,59 @@ export function useArtist() {
   const [loading, setLoading] = useState(true)
 
   useEffect(() => {
-    // hadHashTokens captured in supabase.js before createClient strips the hash.
-    // window.location.hash is already empty by the time this hook runs.
-    supabase.auth.getUser().then(async ({ data: { user } }) => {
-      if (!user) {
-        if (!hadHashTokens) setLoading(false)
-        return
-      }
+    let resolved = false
 
+    async function loadArtist(userId) {
       const { data, error } = await supabase
         .from('artists')
         .select('*')
-        .eq('id', user.id)
+        .eq('id', userId)
         .single()
+      if (!error && data) setArtist(data)
+      else setArtist(null)
+    }
 
-      if (!error && data) {
-        setArtist(data)
+    function resolve(session) {
+      if (resolved) return
+      resolved = true
+      if (session?.user) {
+        loadArtist(session.user.id).finally(() => setLoading(false))
+      } else {
+        setLoading(false)
       }
-      setLoading(false)
-    })
+    }
 
-    // Keep artist record fresh if it updates (e.g. status changes to 'signed')
+    // onAuthStateChange fires for both normal sessions and SSO hash tokens.
+    // This is the primary path — it fires when Supabase processes the hash.
     const { data: { subscription } } = supabase.auth.onAuthStateChange(async (_event, session) => {
-      if (!session) {
-        setArtist(null)
+      if (resolved) {
+        // After initial resolve, keep artist record fresh on session changes
+        if (!session) {
+          setArtist(null)
+        } else {
+          await loadArtist(session.user.id)
+        }
         return
       }
-      const { data } = await supabase
-        .from('artists')
-        .select('*')
-        .eq('id', session.user.id)
-        .single()
-      setArtist(data ?? null)
-      setLoading(false)
+      resolve(session)
     })
 
-    return () => subscription.unsubscribe()
+    // For already-established sessions (normal login flow, not SSO hash)
+    supabase.auth.getSession().then(({ data: { session } }) => {
+      if (!hadHashTokens) resolve(session)
+    })
+
+    // Safety fallback: if onAuthStateChange never fires (tokens rejected/expired),
+    // resolve with whatever getSession returns after 3s so the app doesn't hang.
+    const fallback = setTimeout(async () => {
+      const { data: { session } } = await supabase.auth.getSession()
+      resolve(session)
+    }, 3000)
+
+    return () => {
+      subscription.unsubscribe()
+      clearTimeout(fallback)
+    }
   }, [])
 
   const isSigned = artist?.status === 'signed'

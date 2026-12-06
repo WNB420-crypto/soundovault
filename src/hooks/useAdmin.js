@@ -10,27 +10,40 @@ export function useAdmin() {
   const [loading, setLoading] = useState(true)
 
   useEffect(() => {
-    // hadHashTokens is captured in supabase.js BEFORE createClient strips the hash.
-    // window.location.hash is already empty by the time this hook runs.
+    let resolved = false
 
-    // Listen for auth state changes first — this fires when Supabase detects
-    // tokens in the URL hash (SSO from VNC Radio) before getSession() resolves.
-    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, s) => {
+    function resolve(s) {
+      if (resolved) return
+      resolved = true
       setSession(s)
       setLoading(false)
+    }
+
+    // onAuthStateChange fires for both normal sessions and SSO hash tokens
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, s) => {
+      resolve(s)
     })
 
-    // Also call getSession in case the session is already established.
-    // But if we have hash tokens, don't resolve loading here — wait for
-    // onAuthStateChange to fire with the established session instead.
+    // Also check for an already-established session (normal login flow)
     supabase.auth.getSession().then(({ data: { session } }) => {
+      // If hash tokens were present, give onAuthStateChange time to process them first.
+      // Otherwise resolve immediately.
       if (!hadHashTokens) {
-        setSession(session)
-        setLoading(false)
+        resolve(session)
       }
     })
 
-    return () => subscription.unsubscribe()
+    // Safety fallback: if onAuthStateChange never fires (e.g. tokens rejected/expired),
+    // resolve with whatever getSession returns after 3s so the app doesn't hang.
+    const fallback = setTimeout(async () => {
+      const { data: { session } } = await supabase.auth.getSession()
+      resolve(session)
+    }, 3000)
+
+    return () => {
+      subscription.unsubscribe()
+      clearTimeout(fallback)
+    }
   }, [])
 
   const isAdmin = session?.user?.app_metadata?.role === 'admin'
