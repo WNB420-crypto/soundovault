@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react'
-import { supabase, hadHashTokens } from '../lib/supabase.js'
+import { supabase, hadSSOTokens } from '../lib/supabase.js'
 
 /**
  * Returns the current artist record for the logged-in artist user.
@@ -50,7 +50,7 @@ export function useArtist() {
 
     // For already-established sessions (normal login flow, not SSO hash)
     supabase.auth.getSession().then(({ data: { session } }) => {
-      if (!hadHashTokens) resolve(session)
+      if (!hadSSOTokens) resolve(session)
     })
 
     // Safety fallback: if onAuthStateChange never fires (tokens rejected/expired),

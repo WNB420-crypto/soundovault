@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react'
-import { supabase, hadHashTokens } from '../lib/supabase.js'
+import { supabase, hadSSOTokens } from '../lib/supabase.js'
 
 /**
  * Returns the current Supabase session and whether the user is Craig's admin.
@@ -28,7 +28,7 @@ export function useAdmin() {
     supabase.auth.getSession().then(({ data: { session } }) => {
       // If hash tokens were present, give onAuthStateChange time to process them first.
       // Otherwise resolve immediately.
-      if (!hadHashTokens) {
+      if (!hadSSOTokens) {
         resolve(session)
       }
     })

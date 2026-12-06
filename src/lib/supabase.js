@@ -3,12 +3,6 @@ import { createClient } from '@supabase/supabase-js'
 const supabaseUrl = import.meta.env.VITE_SUPABASE_URL
 const supabaseAnonKey = import.meta.env.VITE_SUPABASE_ANON_KEY
 
-// Capture BEFORE createClient runs — detectSessionInUrl strips the hash immediately on import.
-// Hooks that need to know if SSO tokens were present must import this flag, not read window.location.hash themselves.
-export const hadHashTokens = window.location.hash.includes('access_token=')
-// DEBUG alert — remove after SSO is confirmed working
-alert('[SoundoVault] Hash at load: ' + (window.location.hash.slice(0, 80) || '(empty)') + '\nhadHashTokens: ' + hadHashTokens)
-
 if (!supabaseUrl || !supabaseAnonKey) {
   console.warn(
     '[SoundoVault] Supabase env vars not set. ' +
@@ -21,10 +15,29 @@ export const supabase = createClient(
   supabaseAnonKey ?? 'placeholder-key',
   {
     auth: {
-      // Explicitly enable hash-based session detection (SSO from VNC Radio uses this)
-      detectSessionInUrl: true,
+      detectSessionInUrl: false, // We handle SSO manually via query params
       persistSession: true,
       autoRefreshToken: true,
     },
   }
 )
+
+// SSO from VNC Radio: tokens arrive as ?sso_access_token=...&sso_refresh_token=...
+// Brave/iOS strips URL hashes before page load, so we use query params instead.
+// Read them NOW (before React mounts) and call setSession so hooks see the session.
+const _params = new URLSearchParams(window.location.search)
+const _accessToken = _params.get('sso_access_token')
+const _refreshToken = _params.get('sso_refresh_token')
+
+export const hadSSOTokens = !!(_accessToken && _refreshToken)
+
+if (hadSSOTokens) {
+  // Strip tokens from URL immediately (don't leave credentials in browser history)
+  const cleanUrl = window.location.pathname
+  window.history.replaceState({}, '', cleanUrl)
+  // Establish the session — this resolves before hooks run via the promise
+  supabase.auth.setSession({
+    access_token: _accessToken,
+    refresh_token: _refreshToken,
+  }).catch(err => console.warn('[SoundoVault] setSession failed:', err))
+}
