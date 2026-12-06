@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react'
-import { supabase } from '../lib/supabase.js'
+import { supabase, hadHashTokens } from '../lib/supabase.js'
 
 /**
  * Returns the current artist record for the logged-in artist user.
@@ -11,13 +11,11 @@ export function useArtist() {
   const [loading, setLoading] = useState(true)
 
   useEffect(() => {
-    // If hash tokens are present, getUser() will return null before Supabase
-    // processes the hash — skip the eager lookup and wait for onAuthStateChange.
-    const hasHashTokens = window.location.hash.includes('access_token=')
-
+    // hadHashTokens captured in supabase.js before createClient strips the hash.
+    // window.location.hash is already empty by the time this hook runs.
     supabase.auth.getUser().then(async ({ data: { user } }) => {
       if (!user) {
-        if (!hasHashTokens) setLoading(false)
+        if (!hadHashTokens) setLoading(false)
         return
       }
 

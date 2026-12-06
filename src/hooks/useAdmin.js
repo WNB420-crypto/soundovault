@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react'
-import { supabase } from '../lib/supabase.js'
+import { supabase, hadHashTokens } from '../lib/supabase.js'
 
 /**
  * Returns the current Supabase session and whether the user is Craig's admin.
@@ -10,10 +10,8 @@ export function useAdmin() {
   const [loading, setLoading] = useState(true)
 
   useEffect(() => {
-    // If the URL hash contains auth tokens (SSO from VNC Radio via detectSessionInUrl),
-    // getSession() will return null before Supabase processes the hash. We must wait
-    // for onAuthStateChange to fire (SIGNED_IN) before we stop loading.
-    const hasHashTokens = window.location.hash.includes('access_token=')
+    // hadHashTokens is captured in supabase.js BEFORE createClient strips the hash.
+    // window.location.hash is already empty by the time this hook runs.
 
     // Listen for auth state changes first — this fires when Supabase detects
     // tokens in the URL hash (SSO from VNC Radio) before getSession() resolves.
@@ -26,7 +24,7 @@ export function useAdmin() {
     // But if we have hash tokens, don't resolve loading here — wait for
     // onAuthStateChange to fire with the established session instead.
     supabase.auth.getSession().then(({ data: { session } }) => {
-      if (!hasHashTokens) {
+      if (!hadHashTokens) {
         setSession(session)
         setLoading(false)
       }
