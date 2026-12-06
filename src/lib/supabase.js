@@ -42,8 +42,12 @@ export const ssoReady = hadSSOTokens
         access_token: _accessToken,
         refresh_token: _refreshToken,
       }).then(({ data, error }) => {
-        if (error) console.warn('[SoundoVault] setSession error:', error.message)
-        return data?.session ?? null
+        const session = data?.session ?? null
+        alert('[SoundoVault] setSession result:\nerror=' + (error?.message || 'none') + '\nsession user=' + (session?.user?.email || 'null'))
+        return session
       })
     })()
-  : Promise.resolve(null)
+  : (() => {
+      alert('[SoundoVault] No SSO tokens in URL\nURL was: ' + window.location.href.slice(0, 120))
+      return Promise.resolve(null)
+    })()
