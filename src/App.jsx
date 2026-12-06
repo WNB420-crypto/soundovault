@@ -184,6 +184,26 @@ function AppInner() {
     return <PendingSignature artist={artist} onLogout={logout} />;
   }
 
+  // Logged in but no artist record found → not on the roster yet
+  if (session && !isAdmin && !artist) {
+    return (
+      <div style={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 24, flexDirection: 'column', gap: 24 }}>
+        <SoundoVaultLogo size={48} />
+        <div className="card" style={{ padding: 32, maxWidth: 420, textAlign: 'center' }}>
+          <div style={{ fontSize: 48, marginBottom: 16 }}>🎙️</div>
+          <h2 style={{ fontSize: 22, fontWeight: 700, marginBottom: 8 }}>Not on the roster yet</h2>
+          <p style={{ color: 'var(--text2)', fontSize: 14, lineHeight: 1.6, marginBottom: 24 }}>
+            You're signed in, but your account hasn't been added to SoundoVault yet. Contact your manager to get access.
+          </p>
+          <p style={{ color: 'var(--text3)', fontSize: 11, marginBottom: 20, fontFamily: 'monospace' }}>
+            User: {session.user?.email}
+          </p>
+          <button onClick={logout} className="btn btn-ghost w-full">Sign Out</button>
+        </div>
+      </div>
+    );
+  }
+
   // ── Unauthenticated screens ─────────────────────────────────────────────────
   if (screen === 'adminLogin') {
     return <AdminLogin onBack={() => setScreen('splash')} />;
