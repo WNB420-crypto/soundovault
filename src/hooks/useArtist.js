@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react'
-import { supabase, hadSSOTokens } from '../lib/supabase.js'
+import { supabase, ssoReady } from '../lib/supabase.js'
 
 /**
  * Returns the current artist record for the logged-in artist user.
@@ -33,8 +33,17 @@ export function useArtist() {
       }
     }
 
-    // onAuthStateChange fires for both normal sessions and SSO hash tokens.
-    // This is the primary path — it fires when Supabase processes the hash.
+    // Wait for SSO setSession() to complete, then resolve with the session.
+    // For normal logins (no SSO tokens), ssoReady resolves immediately with null.
+    ssoReady.then(ssoSession => {
+      if (ssoSession) {
+        resolve(ssoSession)
+        return
+      }
+      supabase.auth.getSession().then(({ data: { session } }) => resolve(session))
+    })
+
+    // Also listen for auth state changes (normal login flow + session refresh)
     const { data: { subscription } } = supabase.auth.onAuthStateChange(async (_event, session) => {
       if (resolved) {
         // After initial resolve, keep artist record fresh on session changes
@@ -48,17 +57,11 @@ export function useArtist() {
       resolve(session)
     })
 
-    // For already-established sessions (normal login flow, not SSO hash)
-    supabase.auth.getSession().then(({ data: { session } }) => {
-      if (!hadSSOTokens) resolve(session)
-    })
-
-    // Safety fallback: if onAuthStateChange never fires (tokens rejected/expired),
-    // resolve with whatever getSession returns after 3s so the app doesn't hang.
+    // Safety fallback: resolve after 4s so the app never hangs indefinitely
     const fallback = setTimeout(async () => {
       const { data: { session } } = await supabase.auth.getSession()
       resolve(session)
-    }, 3000)
+    }, 4000)
 
     return () => {
       subscription.unsubscribe()

@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react'
-import { supabase, hadSSOTokens } from '../lib/supabase.js'
+import { supabase, ssoReady } from '../lib/supabase.js'
 
 /**
  * Returns the current Supabase session and whether the user is Craig's admin.
@@ -19,26 +19,28 @@ export function useAdmin() {
       setLoading(false)
     }
 
-    // onAuthStateChange fires for both normal sessions and SSO hash tokens
+    // Wait for SSO setSession() to complete (instant if no SSO tokens),
+    // then check the session. onAuthStateChange fires when setSession resolves.
+    ssoReady.then(ssoSession => {
+      if (ssoSession) {
+        // setSession succeeded — use that session directly
+        resolve(ssoSession)
+        return
+      }
+      // No SSO or setSession returned nothing — check for existing session
+      supabase.auth.getSession().then(({ data: { session } }) => resolve(session))
+    })
+
+    // Also listen for auth state changes (handles normal login flow + session refresh)
     const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, s) => {
       resolve(s)
     })
 
-    // Also check for an already-established session (normal login flow)
-    supabase.auth.getSession().then(({ data: { session } }) => {
-      // If hash tokens were present, give onAuthStateChange time to process them first.
-      // Otherwise resolve immediately.
-      if (!hadSSOTokens) {
-        resolve(session)
-      }
-    })
-
-    // Safety fallback: if onAuthStateChange never fires (e.g. tokens rejected/expired),
-    // resolve with whatever getSession returns after 3s so the app doesn't hang.
+    // Safety fallback: resolve with whatever getSession returns after 4s
     const fallback = setTimeout(async () => {
       const { data: { session } } = await supabase.auth.getSession()
       resolve(session)
-    }, 3000)
+    }, 4000)
 
     return () => {
       subscription.unsubscribe()

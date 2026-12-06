@@ -31,13 +31,19 @@ const _refreshToken = _params.get('sso_refresh_token')
 
 export const hadSSOTokens = !!(_accessToken && _refreshToken)
 
-if (hadSSOTokens) {
-  // Strip tokens from URL immediately (don't leave credentials in browser history)
-  const cleanUrl = window.location.pathname
-  window.history.replaceState({}, '', cleanUrl)
-  // Establish the session — this resolves before hooks run via the promise
-  supabase.auth.setSession({
-    access_token: _accessToken,
-    refresh_token: _refreshToken,
-  }).catch(err => console.warn('[SoundoVault] setSession failed:', err))
-}
+// ssoReady: a promise the hooks await before checking for a session.
+// If SSO tokens are present, resolves after setSession() completes.
+// If no SSO tokens, resolves immediately with null.
+export const ssoReady = hadSSOTokens
+  ? (() => {
+      // Strip tokens from URL immediately so they don't sit in browser history
+      window.history.replaceState({}, '', window.location.pathname)
+      return supabase.auth.setSession({
+        access_token: _accessToken,
+        refresh_token: _refreshToken,
+      }).then(({ data, error }) => {
+        if (error) console.warn('[SoundoVault] setSession error:', error.message)
+        return data?.session ?? null
+      })
+    })()
+  : Promise.resolve(null)
