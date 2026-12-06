@@ -45,6 +45,7 @@ export function useArtist() {
         .eq('id', session.user.id)
         .single()
       setArtist(data ?? null)
+      setLoading(false)
     })
 
     return () => subscription.unsubscribe()
